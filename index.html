@@ -598,10 +598,17 @@
   :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-remover{position:absolute;top:4px;right:4px;width:20px;height:20px;padding:0;border:none;border-radius:50%;background:#dfe3ec;color:#3b4252;font-size:14px;line-height:1;}
   :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-remover:hover{background:var(--vinho);color:#fff;}
   :is(#informe-boletim-canvas, .informe-boletim-render) .rv [data-rv-lista] > :only-child > .rv-remover{display:none;}
+  :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-idiomas{position:absolute;top:24px;right:28px;z-index:4;display:flex;gap:6px;}
+  #informe-boletim-canvas .rv .rv-idiomas{top:62px;right:18px;}
+  :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-idiomas button{display:flex;align-items:center;gap:6px;min-height:36px;padding:0 10px;border:1px solid rgba(255,255,255,.45);border-radius:18px;background:rgba(7,13,32,.6);color:#fff;font-family:'Inter',sans-serif;font-size:12.5px;font-weight:600;cursor:pointer;}
+  :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-idiomas button:hover{background:rgba(7,13,32,.9);}
+  :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-idiomas button[aria-pressed="true"]{background:#fff;border-color:#fff;color:var(--azul);}
+  :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-idiomas svg{width:21px;height:14px;border-radius:2px;flex:none;}
   .informe-boletim-render .rv .mapa-placeholder{display:none !important;}
   #informe-boletim-canvas .rv .rv-preco{padding-right:32px;}
   .informe-boletim-render .rv .rodape{min-height:0 !important;}
   @container (max-width:560px){
+    :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-idiomas{top:62px;right:auto;left:20px;} :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-idiomas button{padding:0 7px;gap:4px;font-size:12px;}
     :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-corpo{padding:22px 20px 10px;} :is(#informe-boletim-canvas, .informe-boletim-render) .rv .capa-conteudo{padding:24px 20px;} :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-topo{padding:20px;gap:16px;} :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-pe{margin:0 20px;}
     :is(#informe-boletim-canvas, .informe-boletim-render) .rv .cabecalho-capa{min-height:440px;} :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-nome{font-size:58px;} :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-num{font-size:46px;} :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-titulo{font-size:26px;}
     :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-indice, :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-tels{grid-template-columns:1fr 1fr;} :is(#informe-boletim-canvas, .informe-boletim-render) .rv .rv-grade{grid-template-columns:1fr;}
@@ -2152,7 +2159,10 @@
 
   function informeCardHTML(item){
     if (item.conteudo_html){
-      return `<div class="informe-boletim-render">${item.conteudo_html}</div>`;
+      const html = item.tipo === 'reveillon'
+        ? item.conteudo_html.replace('<div class="capa-conteudo">', m => RV_IDIOMAS_HTML + m)
+        : item.conteudo_html;
+      return `<div class="informe-boletim-render">${html}</div>`;
     }
     const t = templateById(item.tipo);
     return `
@@ -4163,6 +4173,7 @@
       Array.from(lista.children).forEach(item => item.insertAdjacentHTML('beforeend', RV_BOTAO_REMOVER));
       lista.insertAdjacentHTML('afterend', `<button type="button" class="rv-ctrl rv-adicionar">+ ${lista.dataset.rvLista}</button>`);
     });
+    canvas.querySelector('.capa-conteudo').insertAdjacentHTML('beforebegin', RV_IDIOMAS_HTML);
     if (canvas.dataset.rvWired === 'on') return;
     canvas.dataset.rvWired = 'on';
     canvas.addEventListener('click', (e) => {
@@ -4174,7 +4185,10 @@
       if (!add) return;
       const lista = add.previousElementSibling;
       const novo = lista.lastElementChild.cloneNode(true);
-      novo.querySelectorAll('.editavel').forEach(el => { el.textContent = '{{preencher}}'; });
+      novo.querySelectorAll('.editavel').forEach(el => {
+        ['pt','en','fr','base'].forEach(k => el.removeAttribute('data-rv-' + k));
+        el.textContent = '{{preencher}}';
+      });
       lista.appendChild(novo);
     });
   }
@@ -4184,6 +4198,229 @@
     if (!link) return;
     e.preventDefault();
     link.closest('.boletim').querySelector(`[data-rv-pagina="${link.dataset.rvIr}"]`)?.scrollIntoView({ behavior:'smooth', block:'start' });
+  });
+
+  /* ---- Moviflash — Reveillon: idiomas (PT / EN / FR) ----
+     O boletim é salvo sempre em português. Os botões da capa são injetados ao
+     exibir (valem também para boletins já publicados) e trocam o texto a partir
+     de RV_TRADUCOES: [português, inglês, francês]. Texto que o operador mudou e
+     não está na lista continua em português, a menos que ele escreva a tradução
+     no editor com o idioma selecionado (fica em data-rv-en / data-rv-fr). */
+  const RV_BANDEIRAS = {
+    pt:'<rect width="24" height="16" fill="#009b3a"/><path d="M12 2 22 8 12 14 2 8Z" fill="#fedf00"/><circle cx="12" cy="8" r="3.4" fill="#002776"/>',
+    en:'<rect width="24" height="16" fill="#012169"/><path d="M0 0 24 16M24 0 0 16" stroke="#fff" stroke-width="3.2"/><path d="M0 0 24 16M24 0 0 16" stroke="#c8102e" stroke-width="1.2"/><path d="M12 0V16M0 8H24" stroke="#fff" stroke-width="5.2"/><path d="M12 0V16M0 8H24" stroke="#c8102e" stroke-width="3"/>',
+    fr:'<rect width="24" height="16" fill="#fff"/><rect width="8" height="16" fill="#0055a4"/><rect x="16" width="8" height="16" fill="#ef4135"/>',
+  };
+  const RV_IDIOMAS_HTML = '<div class="rv-ctrl rv-idiomas">' + [['pt','Português'],['en','English'],['fr','Français']].map(([id, nome]) =>
+    `<button type="button" data-rv-idioma="${id}" lang="${id}" title="${nome}" aria-label="${nome}" aria-pressed="${id === 'pt'}"><svg viewBox="0 0 24 16" aria-hidden="true">${RV_BANDEIRAS[id]}</svg>${id.toUpperCase()}</button>`).join('') + '</div>';
+  const RV_TRADUCOES = [
+    // Capa e rótulos fixos
+    ["Reveillon", "New Year's Eve", "Réveillon"],
+    ["Moviflash — Reveillon", "Moviflash — New Year's Eve", "Moviflash — Réveillon"],
+    ["Copacabana, Rio de Janeiro – RJ", "Copacabana, Rio de Janeiro, Brazil", "Copacabana, Rio de Janeiro, Brésil"],
+    ["Este guia reúne o que você precisa saber para passar a virada do ano com mais segurança em <b>Copacabana</b>: vias fechadas, calor, golpes mais comuns, preços e telefones de emergência.", "This guide brings together what you need to know to see in the New Year more safely in <b>Copacabana</b>: road closures, heat, common scams, prices and emergency numbers.", "Ce guide réunit ce qu'il faut savoir pour passer le Nouvel An à <b>Copacabana</b> en toute sécurité : rues fermées, chaleur, arnaques courantes, prix et numéros d'urgence."],
+    ["Atualizado em", "Updated on", "Mis à jour le"],
+    ["Direcionado exclusivamente aos clientes Movisafe.", "Exclusively for Movisafe clients.", "Réservé exclusivement aux clients de Movisafe."],
+    ["Fecha:", "Closes:", "Fermeture :"],
+    ["Reabre:", "Reopens:", "Réouverture :"],
+    ["Máxima", "High", "Maximale"],
+    ["Sensação", "Feels like", "Ressenti"],
+    ["Índice UV", "UV index", "Indice UV"],
+    ["Chuva", "Rain", "Pluie"],
+    // 2 — Dicas de segurança
+    ["Dicas de segurança", "Safety tips", "Conseils de sécurité"],
+    ["Cuidados simples antes, durante e depois da festa.", "Simple precautions before, during and after the party.", "Des précautions simples avant, pendant et après la fête."],
+    ["Antes de sair", "Before you go out", "Avant de sortir"],
+    ["Combine com o grupo um ponto de encontro fixo, caso alguém se perca ou fique sem sinal.", "Agree on a fixed meeting point with your group in case someone gets lost or has no signal.", "Convenez avec votre groupe d'un point de rencontre fixe, au cas où quelqu'un se perdrait ou n'aurait plus de réseau."],
+    ["Leve só o necessário: um documento, um cartão e pouco dinheiro, junto ao corpo.", "Take only what you need: one ID, one card and a little cash, kept close to your body.", "N'emportez que le nécessaire : une pièce d'identité, une carte et peu d'argent liquide, gardés près du corps."],
+    ["Ative o bloqueio por biometria nos aplicativos de banco e reduza o limite do Pix.", "Turn on biometric lock in your banking apps and lower your Pix (instant payment) limit.", "Activez le verrouillage biométrique de vos applications bancaires et réduisez le plafond de Pix (paiement instantané)."],
+    ["Cadastre seu aparelho no <b>Celular Seguro</b> (gov.br) para bloqueá-lo rapidamente em caso de roubo.", "Register your phone with <b>Celular Seguro</b> (gov.br) so you can block it quickly if it is stolen.", "Enregistrez votre téléphone sur <b>Celular Seguro</b> (gov.br) pour le bloquer rapidement en cas de vol."],
+    ["Feche portas e janelas e não publique em tempo real que a casa está vazia.", "Lock doors and windows, and don't post in real time that your home is empty.", "Fermez portes et fenêtres et ne publiez pas en temps réel que votre logement est vide."],
+    ["Durante a festa", "During the party", "Pendant la fête"],
+    ["<b>Não leve:</b> vidro, guarda-chuva, bastão de selfie, caixa de som, bicicleta, skate, drone, fogos ou objetos cortantes. São proibidos na orla e serão apreendidos.", "<b>Do not bring:</b> glass, umbrellas, selfie sticks, speakers, bicycles, skateboards, drones, fireworks or sharp objects. They are banned on the beachfront and will be confiscated.", "<b>N'apportez pas :</b> verre, parapluie, perche à selfie, enceinte, vélo, skateboard, drone, feux d'artifice ou objets tranchants. Ils sont interdits sur le front de mer et seront confisqués."],
+    ["O acesso à orla terá 17 pontos de entrada controlada, com revista, a partir das 6h do dia 31.", "Access to the beachfront will be through 17 controlled entry points, with searches, from 6 am on 31 December.", "L'accès au front de mer se fera par 17 points d'entrée contrôlés, avec fouille, à partir de 6 h le 31 décembre."],
+    ["Fique perto das saídas e longe do centro da aglomeração.", "Stay near the exits and away from the middle of the crowd.", "Restez près des sorties et loin du centre de la foule."],
+    ["Use bolsa ou pochete na frente do corpo e evite exibir o celular.", "Wear your bag or waist pack in front of you and avoid showing your phone.", "Portez votre sac ou votre banane devant vous et évitez d'exhiber votre téléphone."],
+    ["Não aceite bebidas de desconhecidos nem deixe seu copo sem supervisão.", "Don't accept drinks from strangers or leave your glass unattended.", "N'acceptez pas de boissons d'inconnus et ne laissez pas votre verre sans surveillance."],
+    ["Coloque nas crianças uma pulseira com nome e telefone do responsável.", "Put a wristband on children with the name and phone number of the responsible adult.", "Mettez aux enfants un bracelet avec le nom et le téléphone de l'adulte responsable."],
+    ["Mantenha distância da área de queima de fogos e não manuseie artefatos.", "Keep away from the fireworks launch area and don't handle any fireworks.", "Tenez-vous à distance de la zone de tir des feux d'artifice et ne manipulez aucun engin."],
+    ["Evite entrar no mar à noite, principalmente após consumir álcool.", "Avoid going into the sea at night, especially after drinking alcohol.", "Évitez de vous baigner la nuit, surtout après avoir bu de l'alcool."],
+    ["Na volta para casa", "Getting home", "Au retour"],
+    ["Se beber, não dirija. Planeje o transporte de volta com antecedência.", "If you drink, don't drive. Plan your trip back in advance.", "Si vous buvez, ne conduisez pas. Prévoyez votre retour à l'avance."],
+    ["No carro por aplicativo, confira placa, modelo e motorista antes de embarcar.", "With ride-hailing apps, check the licence plate, model and driver before getting in.", "Avec un VTC, vérifiez la plaque, le modèle et le chauffeur avant de monter."],
+    ["Aguarde o transporte em local iluminado e movimentado.", "Wait for your ride in a well-lit, busy place.", "Attendez votre transport dans un endroit éclairé et fréquenté."],
+    ["Em caso de assalto, não reaja. Afaste-se e ligue para o <b>190</b>.", "If you are robbed, don't resist. Move away and call <b>190</b>.", "En cas d'agression, ne résistez pas. Éloignez-vous et appelez le <b>190</b>."],
+    // 3 — Vias fechadas
+    ["Vias fechadas", "Road closures", "Rues fermées"],
+    ["Interdições e alternativas para circular na virada.", "Closures and alternatives for getting around on New Year's Eve.", "Fermetures et solutions pour circuler le soir du Nouvel An."],
+    ["Interdições", "Closures", "Fermetures"],
+    ["Fechada nos dois sentidos. Às 10h do dia 01/01 reabre só a pista junto aos prédios, no sentido Posto 6 – Leme.", "Closed in both directions. At 10 am on 1 January only the lane beside the buildings reopens, towards Leme from Posto 6.", "Fermée dans les deux sens. À 10 h le 1er janvier, seule la chaussée côté immeubles rouvre, dans le sens Posto 6 – Leme."],
+    ["Todos os acessos a Copacabana", "All access roads to Copacabana", "Tous les accès à Copacabana"],
+    ["32 pontos de bloqueio. Ônibus regulares e táxis entram até as 21h; depois, o bloqueio é total.", "32 roadblocks. Regular buses and taxis can enter until 9 pm; after that, the closure is total.", "32 points de blocage. Les bus réguliers et les taxis entrent jusqu'à 21 h ; ensuite, la fermeture est totale."],
+    ["Ônibus e táxis circulam até as 21h.", "Buses and taxis run until 9 pm.", "Les bus et les taxis circulent jusqu'à 21 h."],
+    ["Interditado como nos dias de área de lazer.", "Closed as on leisure-area days, when it is reserved for pedestrians.", "Fermé comme les jours où la voie est réservée aux loisirs."],
+    ["31/12, 0h", "31 Dec, 12 am (midnight)", "31/12, 0 h"],
+    ["31/12, 19h", "31 Dec, 7 pm", "31/12, 19 h"],
+    ["01/01, 5h", "1 Jan, 5 am", "01/01, 5 h"],
+    ["01/01, 19h (total)", "1 Jan, 7 pm (fully)", "01/01, 19 h (totale)"],
+    ["01/01, até as 19h", "1 Jan, by 7 pm", "01/01, au plus tard à 19 h"],
+    ["Rotas alternativas e transporte público", "Alternative routes and public transport", "Itinéraires alternatifs et transports publics"],
+    ["<b>Carro:</b> evite a região. A Rua Barata Ribeiro terá desvio para a Rua Tonelero a partir das 19h, e a Rua Gustavo Sampaio, no Leme, funcionará em mão dupla até as 5h do dia 01/01.", "<b>Car:</b> avoid the area. Rua Barata Ribeiro will be diverted to Rua Tonelero from 7 pm, and Rua Gustavo Sampaio, in Leme, will be two-way until 5 am on 1 January.", "<b>Voiture :</b> évitez le secteur. La Rua Barata Ribeiro sera déviée vers la Rua Tonelero à partir de 19 h, et la Rua Gustavo Sampaio, à Leme, sera à double sens jusqu'à 5 h le 1er janvier."],
+    ["<b>Metrô (ida):</b> das 19h à meia-noite, só com o Passaporte Réveillon (R$ 15,80, ida e volta), na faixa de horário escolhida. Venda no app ou site do MetrôRio até as 18h do dia 31, ou até esgotar. Cartões e aproximação não serão aceitos.", "<b>Metro (going):</b> from 7 pm to midnight, only with the Passaporte Réveillon ticket (R$ 15.80, return), in the time slot you choose. On sale in the MetrôRio app or website until 6 pm on 31 December, or until sold out. Travel cards and contactless payment will not be accepted.", "<b>Métro (aller) :</b> de 19 h à minuit, uniquement avec le billet Passaporte Réveillon (15,80 R$, aller-retour), dans le créneau horaire choisi. En vente sur l'application ou le site de MetrôRio jusqu'à 18 h le 31 décembre, ou jusqu'à épuisement. Les cartes de transport et le paiement sans contact ne seront pas acceptés."],
+    ["<b>Metrô (volta):</b> da meia-noite às 5h, com a pulseira de retorno, nas estações Cardeal Arcoverde, Siqueira Campos, Cantagalo, General Osório e Jardim Oceânico. O MetrôRio recomenda a Siqueira Campos.", "<b>Metro (return):</b> from midnight to 5 am, with the return wristband, at Cardeal Arcoverde, Siqueira Campos, Cantagalo, General Osório and Jardim Oceânico stations. MetrôRio recommends Siqueira Campos.", "<b>Métro (retour) :</b> de minuit à 5 h, avec le bracelet de retour, aux stations Cardeal Arcoverde, Siqueira Campos, Cantagalo, General Osório et Jardim Oceânico. MetrôRio recommande Siqueira Campos."],
+    ["<b>Ônibus:</b> das 18h às 21h, linhas especiais deixam passageiros perto da praia. Depois das 21h, o embarque de volta é no Terminal Enseada de Botafogo.", "<b>Bus:</b> from 6 pm to 9 pm, special lines drop passengers near the beach. After 9 pm, return buses leave from the Enseada de Botafogo terminal.", "<b>Bus :</b> de 18 h à 21 h, des lignes spéciales déposent les passagers près de la plage. Après 21 h, l'embarquement pour le retour se fait au terminal Enseada de Botafogo."],
+    ["<b>Estacionamento:</b> proibido em vias de Copacabana, Lagoa, Ipanema, Urca e Botafogo desde as 18h do dia 30. Observe as placas.", "<b>Parking:</b> prohibited on streets in Copacabana, Lagoa, Ipanema, Urca and Botafogo from 6 pm on 30 December. Check the signs.", "<b>Stationnement :</b> interdit dans des rues de Copacabana, Lagoa, Ipanema, Urca et Botafogo depuis 18 h le 30 décembre. Respectez les panneaux."],
+    ["Fonte: Prefeitura do Rio (COR-Rio e CET-Rio, 22/12/2026) e MetrôRio · Horários sujeitos a alteração.", "Source: Rio City Hall (COR-Rio and CET-Rio, 22 Dec 2026) and MetrôRio · Times subject to change.", "Source : mairie de Rio (COR-Rio et CET-Rio, 22/12/2026) et MetrôRio · Horaires susceptibles de changer."],
+    // 4 — Alerta de calor
+    ["Alerta de calor", "Heat alert", "Alerte à la chaleur"],
+    ["O Rio está em Calor 5, o nível mais alto do protocolo municipal, desde 23/12.", "Rio has been at Heat Level 5, the highest in the city's protocol, since 23 December.", "Rio est au niveau Chaleur 5, le plus élevé du protocole municipal, depuis le 23 décembre."],
+    ["Previsão do tempo", "Weather forecast", "Prévisions météo"],
+    ["31/12", "31 Dec", "31/12"],
+    ["01/01", "1 Jan", "01/01"],
+    ["Acima de 40 °C", "Above 40 °C", "Plus de 40 °C"],
+    ["11 (extremo)", "11 (extreme)", "11 (extrême)"],
+    ["Improvável", "Unlikely", "Peu probable"],
+    ["A confirmar", "To be confirmed", "À confirmer"],
+    ["Possível à tarde", "Possible in the afternoon", "Possible l'après-midi"],
+    ["Fonte: previsões divulgadas pela imprensa em 27 e 28/12/2026 (Climatempo e Alerta Rio, entre outras). As faixas refletem diferenças entre elas; consulte o app COR.Rio no dia.", "Source: forecasts published in the press on 27 and 28 Dec 2026 (Climatempo and Alerta Rio, among others). The ranges reflect differences between them; check the COR.Rio app on the day.", "Source : prévisions publiées dans la presse les 27 et 28/12/2026 (Climatempo et Alerta Rio, entre autres). Les fourchettes reflètent leurs différences ; consultez l'application COR.Rio le jour même."],
+    ["Como se proteger", "How to protect yourself", "Comment se protéger"],
+    ["Beba água ao longo do dia, mesmo sem sede, e intercale com bebidas alcoólicas.", "Drink water throughout the day, even if you're not thirsty, and alternate it with alcoholic drinks.", "Buvez de l'eau tout au long de la journée, même sans soif, et alternez avec les boissons alcoolisées."],
+    ["Evite sol direto entre 10h e 16h e reaplique o protetor solar a cada duas horas.", "Avoid direct sun between 10 am and 4 pm and reapply sunscreen every two hours.", "Évitez le soleil direct entre 10 h et 16 h et remettez de la crème solaire toutes les deux heures."],
+    ["Use roupas leves, chapéu ou boné e procure sombra com frequência.", "Wear light clothing and a hat or cap, and seek shade often.", "Portez des vêtements légers, un chapeau ou une casquette, et mettez-vous souvent à l'ombre."],
+    ["Dê atenção especial a crianças, idosos, gestantes e pessoas com doenças crônicas.", "Pay special attention to children, older people, pregnant women and people with chronic illnesses.", "Soyez particulièrement attentif aux enfants, aux personnes âgées, aux femmes enceintes et aux malades chroniques."],
+    ["Nunca deixe crianças ou animais dentro do carro, nem por poucos minutos.", "Never leave children or animals in a car, not even for a few minutes.", "Ne laissez jamais d'enfants ni d'animaux dans une voiture, même quelques minutes."],
+    ["Em caso de raios, saia do mar e da areia e procure abrigo fechado.", "If there is lightning, leave the sea and the sand and find enclosed shelter.", "En cas d'éclairs, quittez la mer et le sable et abritez-vous dans un lieu fermé."],
+    ["<b>Sinais de insolação:</b> pele muito quente, confusão mental, dor de cabeça forte, náusea ou desmaio. Leve a pessoa para um local fresco, resfrie o corpo com água e ligue para o <b>SAMU (192)</b>. Não ofereça líquidos a quem estiver confuso ou inconsciente.", "<b>Signs of heatstroke:</b> very hot skin, confusion, severe headache, nausea or fainting. Move the person to a cool place, cool their body with water and call an ambulance: <b>SAMU (192)</b>. Do not give fluids to anyone who is confused or unconscious.", "<b>Signes d'un coup de chaleur :</b> peau très chaude, confusion, fort mal de tête, nausées ou évanouissement. Emmenez la personne dans un endroit frais, refroidissez son corps avec de l'eau et appelez les secours médicaux : <b>SAMU (192)</b>. Ne donnez pas à boire à une personne confuse ou inconsciente."],
+    // 5 — Alerta de golpes
+    ["Alerta de golpes", "Scam alert", "Alerte aux arnaques"],
+    ["Os mais comuns nesta época e como não cair.", "The most common ones at this time of year and how to avoid them.", "Les plus courantes en cette période et comment les éviter."],
+    ["Fique atento", "Watch out for", "Soyez vigilant"],
+    ["Maquininha adulterada", "Tampered card machine", "Terminal de paiement trafiqué"],
+    ["O vendedor digita um valor maior ou usa um visor quebrado.", "The seller enters a higher amount or uses a machine with a broken screen.", "Le vendeur saisit un montant plus élevé ou utilise un écran cassé."],
+    ["<b>Evite:</b> confira o valor na tela antes de aproximar o cartão ou digitar a senha.", "<b>Avoid it:</b> check the amount on the screen before tapping your card or entering your PIN.", "<b>À faire :</b> vérifiez le montant à l'écran avant d'approcher votre carte ou de saisir votre code."],
+    ["Troca de cartão", "Card swap", "Échange de carte"],
+    ["Alguém “ajuda” no pagamento e devolve outro cartão parecido.", "Someone “helps” with the payment and hands back a similar-looking card.", "Quelqu'un « aide » au paiement et vous rend une autre carte ressemblante."],
+    ["<b>Evite:</b> não entregue o cartão e confira seu nome ao guardá-lo.", "<b>Avoid it:</b> don't hand over your card, and check your name on it before putting it away.", "<b>À faire :</b> ne remettez pas votre carte à autrui et vérifiez votre nom avant de la ranger."],
+    ["Ingresso falso", "Fake tickets", "Faux billets d'entrée"],
+    ["Perfis e sites vendem festas inexistentes ou ingressos repetidos.", "Profiles and websites sell parties that don't exist or duplicate tickets.", "Des profils et des sites vendent des fêtes inexistantes ou des billets en double."],
+    ["<b>Evite:</b> compre apenas nos canais oficiais do evento.", "<b>Avoid it:</b> buy only from the event's official channels.", "<b>À faire :</b> achetez uniquement sur les canaux officiels de l'événement."],
+    ["Aluguel de temporada falso", "Fake holiday rental", "Fausse location saisonnière"],
+    ["O anúncio pede sinal por Pix fora da plataforma e some.", "The listing asks for a deposit by Pix outside the platform, then disappears.", "L'annonce demande un acompte par Pix hors de la plateforme, puis disparaît."],
+    ["<b>Evite:</b> não pague fora do site e desconfie de preço muito baixo.", "<b>Avoid it:</b> don't pay outside the website and be wary of very low prices.", "<b>À faire :</b> ne payez pas en dehors du site et méfiez-vous des prix très bas."],
+    ["Pix com QR Code trocado", "Swapped Pix QR code", "QR code Pix remplacé"],
+    ["Um adesivo falso cobre o código do comerciante.", "A fake sticker covers the merchant's code.", "Un faux autocollant recouvre le code du commerçant."],
+    ["<b>Evite:</b> confira o nome do recebedor antes de confirmar.", "<b>Avoid it:</b> check the recipient's name before confirming.", "<b>À faire :</b> vérifiez le nom du bénéficiaire avant de confirmer."],
+    ["Falsa central do banco", "Fake bank call centre", "Faux conseiller bancaire"],
+    ["Ligação avisa sobre compra suspeita e pede senha ou transferência.", "A caller warns of a suspicious purchase and asks for your password or a transfer.", "Un appel signale un achat suspect et demande un mot de passe ou un virement."],
+    ["<b>Evite:</b> desligue e ligue para o número no verso do cartão.", "<b>Avoid it:</b> hang up and call the number on the back of your card.", "<b>À faire :</b> raccrochez et appelez le numéro au dos de votre carte."],
+    ["Caiu em um golpe?", "Been scammed?", "Victime d'une arnaque ?"],
+    ["Avise o banco imediatamente e peça o bloqueio de cartões e conta.", "Tell your bank immediately and ask them to block your cards and account.", "Prévenez immédiatement votre banque et demandez le blocage de vos cartes et de votre compte."],
+    ["Se foi Pix, solicite a devolução pelo <b>MED</b> (Mecanismo Especial de Devolução).", "If you paid by Pix, request a refund through <b>MED</b> (Pix's special refund mechanism).", "Si vous avez payé par Pix, demandez le remboursement via le <b>MED</b> (mécanisme spécial de remboursement)."],
+    ["Guarde comprovantes, conversas, números e perfis usados.", "Keep receipts, conversations, and the numbers and profiles used.", "Conservez les reçus, les conversations, ainsi que les numéros et profils utilisés."],
+    ["Registre boletim de ocorrência na delegacia ou pela internet.", "File a police report at a police station or online.", "Déposez plainte au commissariat ou en ligne."],
+    // 6 — Preços
+    ["Preços", "Prices", "Prix"],
+    ["Valores de referência para não pagar mais do que deveria.", "Reference prices so you don't pay more than you should.", "Des prix de référence pour ne pas payer plus que nécessaire."],
+    ["Média de preços", "Average prices", "Prix moyens"],
+    ["Água mineral", "Mineral water", "Eau minérale"],
+    ["Cerveja em lata", "Canned beer", "Bière en canette"],
+    ["Água de coco", "Coconut water", "Eau de coco"],
+    ["Cadeira de praia (diária)", "Beach chair (per day)", "Chaise de plage (par jour)"],
+    ["Guarda-sol (diária)", "Beach umbrella (per day)", "Parasol (par jour)"],
+    ["Metrô: Passaporte Réveillon (ida e volta)", "Metro: Passaporte Réveillon ticket (return)", "Métro : billet Passaporte Réveillon (aller-retour)"],
+    ["R$ 15,80", "R$ 15.80", "15,80 R$"],
+    ["Táxi comum, bandeira 2", "Regular taxi, “bandeira 2” (night and holiday rate)", "Taxi ordinaire, « bandeira 2 » (tarif nuit et jours fériés)"],
+    ["R$ 6,30 + R$ 4,62 por km", "R$ 6.30 + R$ 4.62 per km", "6,30 R$ + 4,62 R$ par km"],
+    ["Fonte: MetrôRio, tarifa municipal de táxi e, para a praia, estimativas de guias e reportagens de 2026. Não há tabela oficial da praia, e os valores podem subir na virada.", "Source: MetrôRio, the city's taxi fares and, for the beach, estimates from 2026 guides and news reports. There is no official beach price list, and prices may rise on New Year's Eve.", "Source : MetrôRio, tarif municipal des taxis et, pour la plage, estimations de guides et de reportages de 2026. Il n'existe pas de tarif officiel pour la plage, et les prix peuvent augmenter le soir du Nouvel An."],
+    ["Seus direitos", "Your rights", "Vos droits"],
+    ["Pergunte o preço antes de consumir e peça o cardápio com os valores.", "Ask the price before ordering and request a menu with prices.", "Demandez le prix avant de consommer et réclamez la carte avec les tarifs."],
+    ["A taxa de serviço de 10% é opcional.", "The 10% service charge is optional.", "Les frais de service de 10 % sont facultatifs."],
+    ["Couvert só pode ser cobrado se for informado antes.", "A cover charge (couvert) can only be charged if you are told beforehand.", "Le « couvert » ne peut être facturé que s'il est annoncé à l'avance."],
+    ["Consumação mínima obrigatória é prática abusiva.", "A mandatory minimum spend is an abusive practice.", "La consommation minimale obligatoire est une pratique abusive."],
+    ["No táxi, exija o taxímetro ligado ou o preço tabelado, quando houver.", "In taxis, insist on the meter being on, or on the fixed fare where there is one.", "En taxi, exigez que le compteur soit allumé ou le tarif fixe, lorsqu'il existe."],
+    ["Peça nota fiscal e, em caso de abuso, denuncie ao <b>Procon</b>.", "Ask for a receipt and report any abuse to <b>Procon</b> (consumer protection agency).", "Demandez un reçu et, en cas d'abus, signalez-le au <b>Procon</b> (protection des consommateurs)."],
+    // 7 — Telefones úteis
+    ["Telefones úteis", "Useful numbers", "Numéros utiles"],
+    ["Salve estes números antes de sair de casa.", "Save these numbers before you go out.", "Enregistrez ces numéros avant de sortir."],
+    ["Emergência", "Emergency", "Urgences"],
+    ["Polícia Militar", "Police (Polícia Militar)", "Police (Polícia Militar)"],
+    ["SAMU", "Ambulance (SAMU)", "Urgences médicales (SAMU)"],
+    ["Corpo de Bombeiros", "Fire department", "Pompiers"],
+    ["Defesa Civil", "Civil Defence", "Protection civile"],
+    ["Polícia Rodoviária Federal", "Federal Highway Police", "Police fédérale de la route"],
+    ["Central de Atendimento à Mulher", "Women's helpline", "Ligne d'aide aux femmes"],
+    ["Direitos Humanos", "Human rights hotline", "Droits humains"],
+    ["CVV — apoio emocional", "CVV — emotional support", "CVV — soutien émotionnel"],
+    ["Em Copacabana e no Rio", "In Copacabana and Rio", "À Copacabana et à Rio"],
+    ["Prefeitura do Rio e Procon Carioca", "Rio City Hall and Procon Carioca (consumer protection)", "Mairie de Rio et Procon Carioca (protection des consommateurs)"],
+    ["Disque Denúncia", "Anonymous crime tip line (Disque Denúncia)", "Signalement anonyme (Disque Denúncia)"],
+    ["MetrôRio (SAC)", "MetrôRio (customer service)", "MetrôRio (service client)"],
+    ["Delegacia do Turista (DEAT) — Av. Afrânio de Melo Franco, 159, Leblon", "Tourist Police (DEAT) — Av. Afrânio de Melo Franco, 159, Leblon", "Police touristique (DEAT) — Av. Afrânio de Melo Franco, 159, Leblon"],
+    ["12ª DP (Copacabana)", "12th Police Station (Copacabana)", "12e commissariat (Copacabana)"],
+    ["UPA 24h Copacabana", "24h urgent care unit (UPA) Copacabana", "Centre de soins d'urgence 24 h/24 (UPA) Copacabana"],
+    ["Postos médicos na Avenida Atlântica", "Medical posts on Avenida Atlântica", "Postes médicaux sur l'Avenida Atlântica"],
+    ["Abertos das 17h30 do dia 31 às 5h do dia 1º, na altura da <b>Avenida Princesa Isabel</b>, <b>Praça do Lido</b>, <b>Rua República do Peru</b> e <b>Rua Siqueira Campos</b>.", "Open from 5:30 pm on 31 December to 5 am on 1 January, near <b>Avenida Princesa Isabel</b>, <b>Praça do Lido</b>, <b>Rua República do Peru</b> and <b>Rua Siqueira Campos</b>.", "Ouverts de 17 h 30 le 31 décembre à 5 h le 1er janvier, à hauteur de l'<b>Avenida Princesa Isabel</b>, de la <b>Praça do Lido</b>, de la <b>Rua República do Peru</b> et de la <b>Rua Siqueira Campos</b>."],
+    ["Movisafe 24h", "Movisafe 24h", "Movisafe 24 h/24"],
+    ["Central Movisafe", "Movisafe control centre", "Centrale Movisafe"],
+    ["CRI24 — Central de Inteligência", "CRI24 — Intelligence centre", "CRI24 — Centre de renseignement"],
+    ["A Movisafe deseja a você um Reveillon tranquilo e um excelente 2027.<br><b>Equipe Movisafe / CRI24</b>", "Movisafe wishes you a peaceful New Year's Eve and an excellent 2027.<br><b>The Movisafe / CRI24 team</b>", "Movisafe vous souhaite un réveillon serein et une excellente année 2027.<br><b>L'équipe Movisafe / CRI24</b>"],
+  ];
+  const RV_DICIONARIO = { en:new Map(RV_TRADUCOES.map(t => [t[0], t[1]])), fr:new Map(RV_TRADUCOES.map(t => [t[0], t[2].replace(/ ([:;?!%»])/g, '\u00a0$1').replace(/« /g, '«\u00a0')])) };
+
+  function traduzirRv(html, idioma){
+    const chave = html.replace(/&nbsp;|\s+/g, ' ').replace(/(\s*<br>\s*)+$/, '').trim();
+    const pronta = RV_DICIONARIO[idioma].get(chave);
+    if (pronta !== undefined) return pronta;
+    // Faixas de valor ("R$ 5 a R$ 8", "26 a 32°C"), que mudam a cada edição.
+    const faixa = /^((?:R\$ ?)?[\d.,]+ ?(?:°C?)?) a ((?:R\$ ?)?[\d.,]+ ?(?:°C?)?)$/.exec(chave);
+    if (faixa) return `${faixa[1]} ${idioma === 'en' ? 'to' : 'à'} ${faixa[2]}`;
+    // Listas: item a item, para uma linha editada não derrubar a tradução das outras.
+    if (/<li[\s>]/.test(html)){
+      const tpl = document.createElement('template');
+      tpl.innerHTML = html;
+      tpl.content.querySelectorAll('li').forEach(li => { li.innerHTML = traduzirRv(li.innerHTML, idioma); });
+      return tpl.innerHTML;
+    }
+    return html;
+  }
+
+  function trocarIdiomaRv(boletim, novo){
+    const atual = boletim.getAttribute('lang') || 'pt';
+    if (novo === atual) return;
+    boletim.querySelectorAll('.editavel').forEach(el => {
+      const html = el.innerHTML;
+      const pt = atual === 'pt' ? html : (el.dataset.rvPt ?? html);
+      // Tradução escrita à mão no editor: guarda junto com o texto em português
+      // de origem; se o português mudar depois, ela é descartada.
+      if (atual !== 'pt' && html !== el.rvExibido){
+        el.setAttribute('data-rv-' + atual, html);
+        el.dataset.rvBase = pt;
+      }
+      if (el.dataset.rvBase !== undefined && el.dataset.rvBase !== pt) ['en','fr','base'].forEach(k => el.removeAttribute('data-rv-' + k));
+      if (novo === 'pt'){
+        el.innerHTML = pt;
+        el.removeAttribute('data-rv-pt');
+      } else {
+        el.dataset.rvPt = pt;
+        el.innerHTML = el.getAttribute('data-rv-' + novo) ?? traduzirRv(pt, novo);
+      }
+      el.rvExibido = el.innerHTML;
+    });
+    // Rótulos fixos (fora dos campos editáveis)
+    const textos = document.createTreeWalker(boletim, NodeFilter.SHOW_TEXT);
+    while (textos.nextNode()){
+      const no = textos.currentNode;
+      if (!no.data.trim() || no.parentElement.closest('.editavel, .rv-ctrl, .botao-foto, .mapa-placeholder')) continue;
+      no.rvPt ??= no.data;
+      const limpo = no.rvPt.trim();
+      no.data = novo === 'pt' ? no.rvPt : no.rvPt.replace(limpo, () => RV_DICIONARIO[novo].get(limpo) ?? limpo);
+    }
+    if (novo === 'pt') boletim.removeAttribute('lang'); else boletim.setAttribute('lang', novo);
+    boletim.querySelectorAll('[data-rv-idioma]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.rvIdioma === novo)));
+  }
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-rv-idioma]');
+    if (btn) trocarIdiomaRv(btn.closest('.boletim'), btn.dataset.rvIdioma);
   });
 
   const BOLETIM_TEMPLATES = {
@@ -4624,6 +4861,7 @@
         if (boletimCapaURL) canvas.querySelector('.cabecalho-capa').style.setProperty('--foto-capa', `url('${boletimCapaURL}')`);
         if (boletimMapaURL) canvas.querySelector('#boletimImgMapa').src = boletimMapaURL;
         if (boletimRodapeURL) canvas.querySelector('#boletimImgRodape').src = boletimRodapeURL;
+        if (tipo === 'reveillon') trocarIdiomaRv(canvas.querySelector('.boletim'), 'pt');
         // Remove os controles de upload/edição do HTML salvo (ficam só na tela do editor)
         const boletimEl = canvas.querySelector('.boletim').cloneNode(true);
         boletimEl.querySelectorAll('.botao-foto, input[type=file], .botao-ajustar-logo, .painel-ajuste-logo, .botao-link, .botao-add-noticia, .rv-ctrl').forEach(el => el.remove());
